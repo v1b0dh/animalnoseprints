@@ -18,8 +18,7 @@ from det5 import DNNetV3, CLAHEPipeline
 from nose_detector import NoseDetector
 
 from video_engine import VideoRegistrationEngine
-from classifier_head import FastLinearClassifier
-from matcher import HybridBiometricMatcher
+from matcher import PureCosineMatcher
 
 GALLERY_V2_DIR = "data/gallery_v2"
 CHECKPOINTS_DIR = "checkpoints"
@@ -78,18 +77,7 @@ with st.sidebar:
     else:
         st.info("?? Nose Detector: Center-Crop Fallback")
 
-    classifier = FastLinearClassifier(os.path.join(GALLERY_V2_DIR, "_model"))
-    if classifier.is_trained():
-        st.success(f"?? Linear Classifier: ACTIVE ({len(classifier.class_names)} dogs)")
-    else:
-        st.warning(f"?? Linear Classifier: Standby (Need >= 2 dogs)")
-
-    if st.button("?? Force Retrain Classifier"):
-        res = classifier.train_from_gallery(GALLERY_V2_DIR)
-        if res["success"]:
-            st.success(res["message"])
-        else:
-            st.error(res["message"])
+    st.info("?? Matching Mode: Pure Cosine Similarity (Zero Retraining Required)")
 
 # -- Main Tabs --
 st.markdown('<div class="main-header">?? DogID v2: Video Registration & Hybrid Biometrics</div>', unsafe_allow_html=True)
@@ -114,7 +102,6 @@ with tab_register:
     col1, col2 = st.columns([1, 1])
     with col1:
         dog_name = st.text_input("Dog Name *", placeholder="e.g. Max, Bella, Bruno").strip()
-        gender = st.selectbox("Gender", options=["Female", "Male", "Unknown"])
         breed = st.text_input("Breed", placeholder="e.g. Golden Retriever, Beagle").strip()
         age = st.number_input("Age (years)", min_value=0.0, max_value=25.0, value=2.0, step=0.5)
         color = st.text_input("Color / Markings", placeholder="e.g. Golden, Brown / White patch")
@@ -191,7 +178,6 @@ with tab_register:
                 # Save dog master metadata
                 master_meta = {
                     "dog_name": dog_name,
-                    "gender": gender,
                     "breed": breed,
                     "age_years": age,
                     "color": color,
@@ -203,13 +189,8 @@ with tab_register:
                 with open(os.path.join(dog_dir, "meta.json"), "w") as f:
                     json.dump(master_meta, f, indent=2)
 
-                # Trigger Fast Linear Retraining
-                progress_bar.progress(0.98)
-                status_text.text("Updating Fast Linear Boundary Classifier...")
-                clf_res = classifier.train_from_gallery(GALLERY_V2_DIR)
-
                 progress_bar.progress(1.0)
-                status_text.text("Registration Complete!")
+                status_text.text("Registration Complete! Vectors saved to gallery.")
 
                 st.success(f"?? Successfully registered **{dog_name}** with {len(selected_frames)} diverse high-quality frames!")
                 st.info(f"?? Stats: {stats['valid_sharp_frames']} valid sharp frames found from {stats['total_frames_sampled']} sampled. {stats['rejected_frames']} blurry/bad frames discarded.")
@@ -228,7 +209,6 @@ with tab_identify:
     st.caption("Upload a single query photo to identify the dog using the 2-Stage Hybrid matching engine.")
 
     query_file = st.file_uploader("Upload Query Photo (JPG / PNG)", type=["jpg", "jpeg", "png"], key="query_uploader")
-    id_gender = st.selectbox("Filter by Gender", options=["All", "Female", "Male", "Unknown"], key="id_gender")
 
     if query_file:
         col_img, col_match = st.columns([1, 1.2])
@@ -237,24 +217,22 @@ with tab_identify:
             img = Image.open(query_file).convert("RGB")
             st.image(img, caption="Query Upload", use_container_width=True)
 
+            # Crop nose
             crop_res = detector.detect_and_crop(img)
             st.image(crop_res.crop, caption=f"Detected Nose Crop ({crop_res.source}, Conf: {crop_res.confidence:.2f})", width=224)
 
         with col_match:
-            if st.button("?? Run Hybrid Identification", type="primary"):
-                with st.spinner("Embedding query and querying hybrid classifier..."):
+            if st.button("?? Run Cosine Identification", type="primary"):
+                with st.spinner("Embedding query and computing cosine similarities..."):
                     emb_nose, emb_face = extract_embeddings(img, crop_res.crop, model, pipeline)
-                    match_gender = None if id_gender == "All" else id_gender
-                    top_match, all_candidates = matcher.match(emb_nose, emb_face, gender=match_gender)
+                    top_match, all_candidates = matcher.match(emb_nose, emb_face)
 
                 if top_match:
                     st.success(f"## ? Match Found: **{top_match.dog_name}**")
                     
-                    st.metric("Hybrid Confidence Score", f"{top_match.hybrid_score * 100:.1f}%")
+                    st.metric("Match Confidence Score (Cosine)", f"{top_match.cosine_score * 100:.1f}%")
                     
-                    c1, c2 = st.columns(2)
-                    c1.metric("Ensemble Cosine Score", f"{top_match.cosine_score * 100:.1f}%")
-                    c2.metric("Classifier Probability", f"{top_match.classifier_prob * 100:.1f}%" if top_match.classifier_prob >= 0 else "N/A")
+                    st.metric("Ensemble Cosine Score (85% Nose + 15% Face)", f"{top_match.cosine_score * 100:.1f}%")
 
                     # Load thumbnail
                     matched_thumb_p = os.path.join(GALLERY_V2_DIR, top_match.dog_name, top_match.best_matching_frame)
@@ -276,11 +254,8 @@ with tab_identify:
                     for c in all_candidates:
                         table_data.append({
                             "Dog": c.dog_name,
-                            "Gender": c.gender if c.gender else "N/A",
                             "Status": c.status,
-                            "Hybrid Score": f"{c.hybrid_score*100:.1f}%",
-                            "Cosine Sim (85/15)": f"{c.cosine_score*100:.1f}%",
-                            "Classifier Prob": f"{c.classifier_prob*100:.1f}%" if c.classifier_prob >= 0 else "N/A"
+                            "Cosine Similarity (85/15)": f"{c.cosine_score*100:.1f}%"
                         })
                     st.table(table_data)
 
@@ -306,7 +281,7 @@ with tab_gallery:
                 with open(meta_p, "r") as f:
                     meta = json.load(f)
 
-            with st.expander(f"?? {meta.get('dog_name', dog)}  ({meta.get('breed', 'Unknown')}, {meta.get('gender', 'N/A')}, {meta.get('frame_count', '?')} frames)"):
+            with st.expander(f"?? {meta.get('dog_name', dog)}  ({meta.get('breed', 'Unknown')}, {meta.get('frame_count', '?')} frames)"):
                 st.json(meta)
                 
                 # Show thumbnails

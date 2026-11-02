@@ -32,7 +32,7 @@ class VideoRegistrationEngine:
         min_sharpness: float = 75.0,
         min_luminance: float = 30.0,
         max_luminance: float = 230.0,
-        target_k_frames: int = 10
+        target_k_frames: int = 50
     ):
         self.target_fps = target_fps
         self.min_sharpness = min_sharpness
