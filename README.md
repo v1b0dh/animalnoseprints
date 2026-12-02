@@ -326,3 +326,5 @@ data/
 | Nose detector confidence threshold | 0.60 | `vidog/nose_detector.py` |
 | Target embedding dimension | 1024 (teacher) / 512 (student) | `vidog/det5.py` |
 | Image input size | 224×224 | `vidog/det5.py` |
+
+bye byee
