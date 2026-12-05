@@ -37,7 +37,9 @@ cd vidog_train_model            && streamlit run app.py --server.port 8503
 - **Gallery compatibility matters.** New enrollments write `.npz` bundles plus `meta.json`; legacy per-frame
   `.npy` galleries are still read by both matchers, so changes must keep that path working.
 - **Never commit** gallery contents (`data/gallery_v2/`), local datasets, videos, credentials or `.env` files.
-  Model checkpoints in each `checkpoints/` folder are tracked and should only change with an evaluated model.
+  Weights are split: `checkpoints/nose_detector.onnx` is tracked, while the `.pth` backbones and `best.onnx` are
+  `weights-v2` release assets. Never commit a `.pth` or `best.onnx`; if a weight changes, update the release asset
+  and `checkpoints/SHA256SUMS` together.
 
 ## Checks
 

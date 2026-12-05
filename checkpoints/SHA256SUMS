@@ -1,0 +1,12 @@
+# SHA-256 checksums for every model weight shipped with DogID.
+# release-tag: weights-v2
+#
+# Format is the standard `sha256sum` layout: <digest>  <filename>
+# Verify the tracked detector from the repository root:
+#   (cd checkpoints && sha256sum -c SHA256SUMS --ignore-missing)
+# scripts/fetch_weights.py verifies the released files against this manifest.
+
+4e852c4b5a0beca991ff254a473673f16fa3efdad78d1f9efc8f37acafe7957a  best.onnx
+701e4c71e5dee7492da86a920860b30f00575f023d7d4e75863e59492cc4efe7  dnnet_v3_best.pth
+3361a35cc17a3346d5d492364a55ff29690848b1ae2950a4ee23c04fcf2a33b8  nose_detector.onnx
+c02f6ef209cea9a841e1375e8db81f42f124cc583c56b959c85dff3492e19332  teacher_best.pth

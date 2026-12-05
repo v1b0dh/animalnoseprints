@@ -43,6 +43,6 @@ vidog_pure_cosine_similarity/
     └── eval_gallery.py     Leave-one-out evaluation of a legacy .npy gallery
 ```
 
-Model weights are shared with the other variant from [`../checkpoints/`](../checkpoints/). Script defaults expect
+Model weights are shared with the other variant from [`../checkpoints/`](../checkpoints/). Only `nose_detector.onnx` is tracked; fetch the released `.pth` backbones with `python scripts/fetch_weights.py` from the repository root (see [`../checkpoints/README.md`](../checkpoints/README.md)). Script defaults expect
 a `bigdataset3000` dataset, so pass `--dataset` (and `--checkpoint`/`--detector` if you train elsewhere) explicitly. `eval_gallery.py` reads per-frame `.npy`
 galleries only, so it does not evaluate the `.npz` files this app writes — use `eval_dataset.py` instead.

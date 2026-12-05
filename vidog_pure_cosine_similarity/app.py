@@ -55,7 +55,10 @@ def load_backbone():
             break
 
     if not target_ckpt:
-        raise RuntimeError(f"FATAL: Trained weights not found in {CHECKPOINTS_DIR}. Hard-lock active.")
+        raise RuntimeError(
+            f"FATAL: Trained weights not found in {CHECKPOINTS_DIR}. Hard-lock active. "
+            "Run `python scripts/fetch_weights.py` from the repository root to download and verify them."
+        )
 
     import torch
     model = DNNetV3(pretrained=True, use_head=True)

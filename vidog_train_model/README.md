@@ -37,6 +37,6 @@ vidog_train_model/
         └── class_map.json
 ```
 
-Model weights are shared with the other variant from [`../checkpoints/`](../checkpoints/). The classifier is
+Model weights are shared with the other variant from [`../checkpoints/`](../checkpoints/). Only `nose_detector.onnx` is tracked; fetch the released `.pth` backbones with `python scripts/fetch_weights.py` from the repository root (see [`../checkpoints/README.md`](../checkpoints/README.md)). The classifier is
 persisted as NumPy weights plus a JSON class map (no pickle), and the apps skip `*_student.npy` files so distilled
 student vectors never mix with the 1024-d teacher embeddings.
