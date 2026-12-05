@@ -19,7 +19,7 @@ Metrics reported:
 Usage:
     python scripts/eval_gallery.py
     python scripts/eval_gallery.py --gallery data/gallery
-    python scripts/eval_gallery.py --reembed checkpoints/teacher_best.pth
+    python scripts/eval_gallery.py --reembed ../checkpoints/teacher_best.pth
 """
 
 import argparse

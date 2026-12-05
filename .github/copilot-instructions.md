@@ -72,7 +72,7 @@ python scripts/train_backbone.py --dataset /path/to/dataset --epochs 15 --batch-
   --output-dir checkpoints --cache-crops data/crop_cache
 ```
 
-The pure-cosine directory has equivalent `scripts/eval_gallery.py`, `scripts/eval_dataset.py`, and `scripts/train_backbone.py`; use the variant's own `checkpoints/` and gallery paths.
+The pure-cosine directory has equivalent `scripts/eval_gallery.py`, `scripts/eval_dataset.py`, and `scripts/train_backbone.py`; model weights live in the shared repository-root `checkpoints/` directory, while gallery paths stay inside each variant.
 
 Dataset and benchmark script defaults can be stale or environment-specific. Use `--help` for the authoritative arguments before running a script:
 

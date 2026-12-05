@@ -23,7 +23,8 @@ from video_engine import VideoRegistrationEngine
 from matcher import PureCosineMatcher
 
 GALLERY_V2_DIR = os.path.join(CUR_DIR, "data", "gallery_v2")
-CHECKPOINTS_DIR = os.path.join(CUR_DIR, "checkpoints")
+REPO_ROOT = os.path.dirname(CUR_DIR)
+CHECKPOINTS_DIR = os.path.join(REPO_ROOT, "checkpoints")
 NOSE_DETECTOR_PATH = os.path.join(CHECKPOINTS_DIR, "nose_detector.onnx")
 
 st.set_page_config(

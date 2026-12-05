@@ -30,7 +30,8 @@ Metrics reported (same metrics as eval_gallery.py):
 
 Usage:
     python phodog/scripts/eval_dataset.py --dataset bigdataset3000
-    python phodog/scripts/eval_dataset.py --dataset bigdataset3000 --detector checkpoints/nose_detector.onnx
+    python vidog_pure_cosine_similarity/scripts/eval_dataset.py \\
+        --dataset /path/to/dataset --detector checkpoints/nose_detector.onnx
     python phodog/scripts/eval_dataset.py --dataset bigdataset3000 --cache-dir data/cache_bigdataset3000
     python phodog/scripts/eval_dataset.py --dataset bigdataset3000 --max-dogs 50
 """
@@ -317,13 +318,13 @@ def main():
     parser.add_argument(
         "--checkpoint",
         type=str,
-        default="phodog/checkpoints/best.pth",
+        default="checkpoints/teacher_best.pth",
         help="Path to trained checkpoint (.pth). If missing or not found, uses ImageNet pretrained DNNetV3 backbone."
     )
     parser.add_argument(
         "--detector",
         type=str,
-        default="phodog/checkpoints/nose_detector.onnx",
+        default="checkpoints/nose_detector.onnx",
         help="Path to nose detector ONNX model. If not found or empty, uses whole images."
     )
     parser.add_argument(

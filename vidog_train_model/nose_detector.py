@@ -29,7 +29,11 @@ class NoseCropResult:
 class NoseDetector:
     def __init__(
         self,
-        weights_path: str = "checkpoints/nose_detector.onnx",
+        weights_path: str = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "checkpoints",
+            "nose_detector.onnx",
+        ),
         input_size: int = 640,
         confidence_threshold: float = 0.60,
         fallback_crop_ratio: float = 0.55,
