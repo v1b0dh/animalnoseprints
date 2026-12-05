@@ -182,8 +182,9 @@ def train():
     parser.add_argument("--lr", type=float, default=3e-4, help="Peak learning rate for head")
     parser.add_argument("--backbone-lr", type=float, default=3e-5, help="Learning rate for backbone")
     parser.add_argument("--freeze-backbone", action="store_true", help="Freeze backbone, only train head")
-    parser.add_argument("--output-dir", default="vidog_pure_cosine_similarity/checkpoints", help="Directory to save weights")
-    parser.add_argument("--cache-crops", default="phodog/data/crop_cache", help="Directory to cache nose crops")
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    parser.add_argument("--output-dir", default=os.path.join(repo_root, "checkpoints"), help="Directory to save weights")
+    parser.add_argument("--cache-crops", default=os.path.join(repo_root, "data", "crop_cache"), help="Directory to cache nose crops")
     parser.add_argument("--val-split", type=float, default=0.15, help="Validation fraction per class")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
@@ -234,7 +235,7 @@ def train():
     print(f"      Train images: {len(train_samples)} | Validation images: {len(val_samples)}")
 
     # Load Nose Detector
-    detector_path = "phodog/checkpoints/nose_detector.onnx"
+    detector_path = os.path.join(repo_root, "checkpoints", "nose_detector.onnx")
     detector = NoseDetector(weights_path=detector_path) if os.path.exists(detector_path) else None
     if detector and detector.has_model:
         print(f"      [OK] Loaded nose detector from {detector_path}")
