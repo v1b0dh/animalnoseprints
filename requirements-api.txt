@@ -1,0 +1,8 @@
+# Optional extras for vidog_pure_cosine_similarity/api.py and faster nose detection.
+# Install with:  pip install -r requirements-api.txt   (after requirements.txt)
+
+fastapi>=0.110
+uvicorn[standard]>=0.27
+
+# Speeds up YOLOv8 ONNX nose detection when available.
+onnxruntime>=1.16
