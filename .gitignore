@@ -27,6 +27,10 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Model weights published on the weights-v2 release (see checkpoints/README.md)
+checkpoints/*.pth
+checkpoints/best.onnx
+
 # Heavy / generated artefacts (checkpoints in ./checkpoints are tracked)
 *.onnx.bak
 data/gallery/

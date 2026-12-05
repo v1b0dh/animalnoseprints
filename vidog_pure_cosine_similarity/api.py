@@ -75,7 +75,8 @@ if not target_ckpt:
     raise RuntimeError(
         f"FATAL: Trained checkpoint not found in {CHECKPOINTS_DIR}! "
         f"Expected 'teacher_best.pth' or 'dnnet_v3_best.pth'. "
-        f"Hard-lock active to prevent vector dimension mismatches."
+        f"Hard-lock active to prevent vector dimension mismatches. "
+        f"Run 'python scripts/fetch_weights.py' from the repository root to download them."
     )
 
 import torch

@@ -101,5 +101,6 @@ The intended default dual-stream weights are nose 80%, body 20% for the API/pure
 - Keep gallery writes atomic: write temporary files beside the destination and `os.replace()` them. Preserve the existing thread or file locks for concurrent API updates.
 - Validate filesystem-derived names and case IDs before joining them to gallery paths. Use the existing safe-name or real-path containment patterns.
 - Checkpoint loading is hard-bound to fine-tuned teacher weights (`teacher_best.pth`, then `dnnet_v3_best.pth`) for 1024-dimensional inference. Do not silently downgrade to a mismatched checkpoint or embedding size.
+- Weights are split by size: `checkpoints/nose_detector.onnx` is tracked, while the `.pth` backbones and `best.onnx` are `weights-v2` release assets downloaded and verified by `scripts/fetch_weights.py` against `checkpoints/SHA256SUMS`. Never add a `.pth` or `best.onnx` to git.
 - Preserve support for both modern `.npz` bundles (`nose_vectors`, `face_vectors`, `body_vectors`) and legacy per-frame `.npy` files.
 - Temporary uploaded videos and extracted images are cleaned up; the API should not leave raw media in the gallery. Gallery data and model checkpoints are generated/heavy artifacts and are normally ignored or environment-specific.
