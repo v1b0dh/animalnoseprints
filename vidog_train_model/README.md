@@ -1,43 +1,42 @@
-# vidog - DogID V2 (Video + Hybrid Classifier)
+# DogID V2 — Single Video + Hybrid Classifier
 
-Two-stage hybrid biometric matcher.
-Upload a video clip -> VideoRegistrationEngine samples sharp, diverse
-nose frames -> embeds -> trains a per-gallery logistic-regression head ->
-identification combines an Open-Set Cosine Gate with a Fast Linear Boundary
-Classifier.
+One video clip is auto-split into sharp nose and body frames by `VideoRegistrationEngine.process_video_auto()`.
+`HybridBiometricMatcher` then runs a 2-stage decision: an open-set cosine gate (80% nose / 20% body), followed
+by a few-shot logistic-regression head fused as 60% cosine + 40% classifier. See the
+[root README](../README.md) for shared architecture, thresholds and the training guide.
 
 ## Run
 
-    cd vidog
-    pip install -r ../requirements.txt
-    streamlit run app.py
+```bash
+cd vidog_train_model
+pip install -r ../requirements.txt
+streamlit run app.py --server.port 8503
+```
+
+Each registration refits `FastLinearClassifier` over the whole gallery, so identification improves as dogs
+are added. There are no `scripts/` or `api.py` in this variant; training and evaluation scripts live in
+[`../vidog_pure_cosine_similarity/scripts/`](../vidog_pure_cosine_similarity/scripts/).
 
 ## Layout
 
-    vidog/
-    |- app.py                  Streamlit UI (Video Registration / Identify / Gallery)
-    |- det5.py                 DNNetV3 teacher (shared with phodog)
-    |- nose_detector.py        YOLOv8 ONNX detector (shared with phodog)
-    |- video_engine.py         Frame sampling + Laplacian sharpness + greedy diversity
-    |- matcher.py              2-Stage Hybrid (cosine gate + linear head fusion)
-    |- classifier_head.py      Few-shot sklearn LogisticRegression head
-    |- checkpoints/nose_detector.onnx
-    |- data/gallery_v2/        folder gallery + classifier.pkl + class_map.json
-    |- dataset/
-    |  |- dog_samples_original/   69 reference photos
-    |  |- nose_samples_augmented/ 123 synthetic probes
-    |  \- video_samples/          7 sample registration videos
-    |- docs/                   training guides
-    \- scripts/
-       |- batch_reenroll_student.py     generates 512-d student embeddings
-       \- eval_augmented_benchmark.py   Rank-1/3 + open-set FAR
+```text
+vidog_train_model/
+├── app.py                  Streamlit UI (single-video registration, identification, gallery inspector)
+├── matcher.py              HybridBiometricMatcher (cosine gate + linear-head fusion)
+├── classifier_head.py      FastLinearClassifier (sklearn LogisticRegression)
+├── video_engine.py         Frame sampling + blur filter + diversity; adds process_video_auto()
+├── det5.py                 DNNetV3, MagFaceLoss, CLAHEPipeline, StudentDNNet, DistillationLoss
+├── nose_detector.py        YOLOv8 ONNX detector (center-crop fallback)
+└── data/gallery_v2/        Gallery (git-ignored, created at runtime)
+    ├── <dog>/
+    │   ├── nose_vectors.npz    nose_vectors + face_vectors
+    │   ├── body_vectors.npz    body_vectors
+    │   └── meta.json
+    └── _model/
+        ├── classifier_weights.npz
+        └── class_map.json
+```
 
-## Optional: benchmark
-
-    cd vidog
-    python scripts/eval_augmented_benchmark.py --holdout 5 --threshold 0.64
-
-## Optional: distill student embeddings
-
-    cd vidog
-    python scripts/batch_reenroll_student.py --dry-run
+Model weights are shared with the other variant from [`../checkpoints/`](../checkpoints/). The classifier is
+persisted as NumPy weights plus a JSON class map (no pickle), and the apps skip `*_student.npy` files so distilled
+student vectors never mix with the 1024-d teacher embeddings.

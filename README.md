@@ -1,27 +1,56 @@
-# DogID System 🐾
+# DogID — Canine Nose-Print Biometrics
 
-**DogID** is an advanced dog nose biometric recognition system. Analogous to fingerprint or facial recognition for humans, DogID uses a dog's **dermal nose ridge print** as a unique identifier. Each dog's nose exhibits an immutable pattern of ridges, pores, and channels.
+[![CI](https://github.com/v1b0dh/animalnoseprints/actions/workflows/ci.yml/badge.svg)](https://github.com/v1b0dh/animalnoseprints/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.35%2B-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-REST%20service-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-optional-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai/)
+[![GitHub stars](https://img.shields.io/github/stars/v1b0dh/animalnoseprints?logo=github)](https://github.com/v1b0dh/animalnoseprints/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/v1b0dh/animalnoseprints)](https://github.com/v1b0dh/animalnoseprints/commits/main)
 
-This system embeds nose images into a high-dimensional vector space, combining an **integrated YOLOv8 nose detector**, a **Vision Transformer backbone (TinyViT-21M)**, a **LAB-CLAHE micro-texture enhancement pipeline**, and a **hybrid decision engine** (Open-Set Cosine Gate + Few-Shot Linear Classifier).
+**DogID** is a dog nose biometric recognition system. Analogous to fingerprint or facial recognition for humans, DogID uses a dog's **dermal nose ridge print** as a unique identifier. Each dog's nose exhibits an immutable pattern of ridges, pores, and channels.
+
+Nose images are embedded into a high-dimensional vector space by combining an **integrated YOLOv8 nose detector**, a **Vision Transformer backbone (TinyViT-21M)**, a **LAB-CLAHE micro-texture enhancement pipeline**, and a **dual-stream matcher** (Open-Set Cosine Gate, optionally fused with a Few-Shot Linear Classifier). Enrollment is video-based and entirely file-system backed — no database server.
+
+| Variant | Enrollment input | Matcher | Also ships |
+| :-- | :-- | :-- | :-- |
+| **Pure cosine** — `vidog_pure_cosine_similarity/` | Separate nose and body videos | `PureCosineMatcher`: 80/20 nose-body cosine + open-set gate | FastAPI REST service |
+| **Hybrid** — `vidog_train_model/` | One video, auto-split into nose/body | Cosine gate + few-shot linear head (60/40 fusion) | Self-refitting gallery |
+
+## Table of Contents
+
+- [Key features](#key-features)
+- [Requirements](#requirements)
+- [Project structure](#project-structure)
+- [How to run locally](#how-to-run-locally)
+- [Architecture & decision pipeline](#architecture--decision-pipeline)
+- [Evaluation & training](#evaluation--training)
+- [Training guides](#training-guides)
+- [Model deployment](#model-deployment)
+- [Key model components](#key-model-components)
+- [Gallery storage](#gallery-storage)
+- [Parameters & thresholds](#parameters--thresholds)
+- [Contributing](#contributing)
+- [License](#license)
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
-- **Integrated YOLOv8 Nose Detector:** Automatically locates and crops dog noses from unconstrained photos and video frames with high precision (`checkpoints/nose_detector.onnx`).
-- **Triple Application Workflows:**
-  - **V1 App (`phodog/app.py`):** Multi-photo registration and ensemble max-cosine similarity matching.
-  - **V2 App - Pure Cosine (`vidog_pure_cosine_similarity/app.py`):** Video registration (50 diverse sharp frames) + pure ensemble max-cosine matching (Zero classifier retraining).
-  - **V2 App - Hybrid Classifier (`vidog_train_model/app.py`):** Video registration + 2-Stage Hybrid matching (Cosine Gate + Fast Linear Boundary Classifier retraining).
-- **Dual-Stream Biometrics (85/15):** Fuses macro nose ridge texture (85% weight) with overall head/facial structure (15% weight) for balanced identification.
+- **Integrated YOLOv8 Nose Detector:** Automatically locates and crops dog noses from unconstrained photos and video frames (`checkpoints/nose_detector.onnx`), with a center-crop fallback when no model is available.
+- **Two Application Workflows (both video-based):**
+  - **Pure Cosine (`vidog_pure_cosine_similarity/app.py`):** Separate nose/body video registration + `PureCosineMatcher` (80% nose / 20% body, no classifier retraining). The same folder ships the **FastAPI service** (`api.py`).
+  - **Hybrid Classifier (`vidog_train_model/app.py`):** Single-video auto-split registration + 2-Stage Hybrid matching (Open-Set Cosine Gate + Fast Linear Boundary Classifier refit on every registration).
+- **Dual-Stream Biometrics:** Nose embeddings carry 80% of the score and a full-body stream 20% when both are enrolled; inside the nose stream, per-frame face vectors are blended 85% nose / 15% face when they exist.
 - **Advanced Preprocessing (LAB-CLAHE):** Luminance-only histogram equalization in LAB color space to pop micro-texture ridge patterns regardless of lighting or coat pigmentation.
 - **Quality-Aware Metric Learning (MagFace):** Dynamic margin and regularization loss coupling sample sharpness with feature magnitude ($||f||$).
-- **Edge AI Ready:** Knowledge distillation architecture (`MobileNetV3-Small`, 512-d) designed for low-latency (<10ms) edge and mobile deployment.
-- **Zero Database Server:** Plain folder-based storage layout on disk (`data/gallery/` and `data/gallery_v2/`), completely portable and version-controllable.
+- **Edge AI Ready:** Knowledge distillation classes (`StudentDNNet` MobileNetV3-Small, 512-d, `DistillationLoss`) live in `det5.py` for low-latency edge/mobile deployment. The training script in this repo only fits and saves the 1024-d teacher (`teacher_best.pth`).
+- **Zero Database Server:** Plain folder-based storage on disk (`data/gallery_v2/`), completely portable and version-controllable. Gallery contents are generated at runtime and git-ignored; the model checkpoints are versioned.
 
 ---
 
-## 🛠️ Requirements
+## Requirements
 
 ### System Requirements
 
@@ -32,7 +61,9 @@ This system embeds nose images into a high-dimensional vector space, combining a
 ### Python Dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
 **Contents of `requirements.txt`:**
@@ -63,179 +94,227 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
   ```bash
   pip install onnxruntime
   ```
+- **FastAPI + Uvicorn** (only needed for the HTTP service in `vidog_pure_cosine_similarity/api.py`; kept out of `requirements.txt`):
+  ```bash
+  pip install -r requirements-api.txt
+  ```
+- **Checkpoints** (tracked in git, in the shared [`checkpoints/`](checkpoints) directory): every app hard-locks to fine-tuned teacher weights — `teacher_best.pth` (or `dnnet_v3_best.pth`) for 1024-d embeddings — plus `nose_detector.onnx` for detection. If the teacher checkpoint is missing the app refuses to start.
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
-dogshi/
-├── phodog/                              # V1: Photo-based Application
-│   ├── app.py                                  # Streamlit web app (photo registration + identification)
-│   ├── det5.py                                 # Core ML: DNNetV3, MagFaceLoss, CLAHEPipeline, StudentDNNet
+animalnoseprints/
+├── vidog_pure_cosine_similarity/             # V2: Dual-video registration + pure cosine + REST API
+│   ├── app.py                                  # Streamlit app (nose + body video registration, identification)
+│   ├── api.py                                  # FastAPI service: /health, /api/v1/register, /api/v1/identify
+│   ├── matcher.py                              # PureCosineMatcher (80% nose / 20% body, no classifier)
+│   ├── video_engine.py                         # Frame sampling, Laplacian blur filter, diversity selection
+│   ├── classifier_head.py                      # Copy of the logistic head (not used by this variant)
+│   ├── det5.py                                 # DNNetV3, MagFaceLoss, CLAHEPipeline, StudentDNNet, DistillationLoss
 │   ├── nose_detector.py                        # YOLOv8 ONNX nose detector loader & inference
-│   ├── README.md                               # V1 app-specific docs
-│   ├── checkpoints/
-│   │   └── nose_detector.onnx                  # Trained YOLOv8 ONNX nose detector model
-│   ├── data/                                   # V1 Gallery store (folder per dog)
-│   ├── dataset/
-│   │   ├── dog_samples_original/               # Original test dog photographs
-│   │   └── nose_samples_augmented/             # Synthetic query probes (zoomed_in, zoomed_out, reshaped)
-│   ├── scripts/
-│   │   └── eval_augmented_benchmark.py         # Benchmark: accuracy, rank-1, rank-3 & open-set FAR
-│   └── __pycache__/
-├── vidog/                               # V2: Video Registration & Hybrid Classifier
-│   ├── app.py                                  # Streamlit web app (video ingestion + classifier inspector)
-│   ├── video_engine.py                         # Video frame sampling, Laplacian blur filter & diversity clustering
-│   ├── classifier_head.py                      # Few-shot Fast Linear Classifier (scikit-learn Logistic Regression)
-│   ├── matcher.py                              # 2-Stage Hybrid Matcher (Open-Set Gate + Linear Head)
-│   ├── det5.py                                 # Core ML: DNNetV3, MagFaceLoss, CLAHEPipeline, StudentDNNet
-│   ├── nose_detector.py                        # YOLOv8 ONNX nose detector loader & inference
-│   ├── checkpoints/
-│   │   └── nose_detector.onnx                  # Trained YOLOv8 ONNX nose detector model
-│   ├── data/                                   # V2 Gallery store (embeddings + thumbnails + classifier.pkl)
-│   ├── dataset/
-│   │   └── video_samples/dogo/                 # Sample dog registration videos
-│   ├── scripts/
-│   │   ├── eval_augmented_benchmark.py         # Benchmark tool for synthetic probe accuracy
-│   │   ├── batch_reenroll_student.py           # Utility: convert teacher embeddings to student embeddings
-│   │   └── eval_video_benchmark.py             # Benchmark: video enrollment + held-out frame evaluation
-│   └── __pycache__/
+│   ├── README.md
+│   ├── data/gallery_v2/                        # Gallery (git-ignored, created at runtime)
+│   └── scripts/
+│       ├── train_backbone.py                   # MagFace fine-tuning of DNNetV3 -> checkpoints/*.pth
+│       ├── eval_gallery.py                     # Leave-one-out eval of a legacy .npy gallery
+│       └── eval_dataset.py                     # Dataset eval (single / leave-one-out modes)
+│
+├── vidog_train_model/                        # V2: Single-video auto-split + hybrid classifier
+│   ├── app.py                                  # Streamlit app (single video -> auto nose/body split)
+│   ├── matcher.py                              # HybridBiometricMatcher (cosine gate + linear head fusion)
+│   ├── classifier_head.py                      # FastLinearClassifier (sklearn LogisticRegression)
+│   ├── video_engine.py                         # Adds process_video_auto() for single-video auto-split
+│   ├── det5.py                                 # Shared biometric backbone / preprocessing
+│   ├── nose_detector.py                        # Shared YOLOv8 ONNX detector
+│   ├── README.md
+│   └── data/gallery_v2/                        # Gallery + _model/ classifier weights (git-ignored, runtime)
+│
+├── checkpoints/                                # Shared model weights (tracked; one copy for both variants)
+│   ├── teacher_best.pth                        # 1024-d MagFace backbone (preferred by both apps + API)
+│   ├── dnnet_v3_best.pth                       # Training-script checkpoint (fallback)
+│   ├── nose_detector.onnx                      # YOLOv8 nose detector
+│   └── best.onnx
+│
 ├── docs/
-│   ├── NOSE_DETECTOR_TRAINING_GUIDE.md         # Step-by-step YOLOv8 nose detector training guide
-│   └── BIOMETRIC_BACKBONE_TRAINING_GUIDE.md     # Step-by-step TinyViT MagFace fine-tuning guide
-├── _archive/                                   # Legacy code (det3.py, det4.py, unified_tester.py)
+│   ├── HANDOFF.md                              # REST API handoff guide (register/identify + Express example)
+│   ├── FULL_SYSTEM_WORKFLOW.md                 # End-to-end system walkthrough
+│   ├── TRAIN_MODEL_WORKFLOW.md                 # Hybrid-classifier variant walkthrough
+│   ├── NOSE_DETECTOR_TRAINING_GUIDE.md         # YOLOv8 nose detector training guide
+│   └── BIOMETRIC_BACKBONE_TRAINING_GUIDE.md    # TinyViT + MagFace fine-tuning guide
+│
+├── .github/copilot-instructions.md             # Repository conventions
+├── CONTRIBUTING.md
+├── LICENSE                                     # MIT
+├── .editorconfig
 ├── .gitignore
-├── requirements.txt                          # Python dependencies (root)
-└── README.md                                   # This file
+├── requirements.txt
+├── requirements-api.txt
+└── README.md
 ```
 
-> **Note:** Both `phodog/` and `vidog/` have their own copies of `det5.py` and `nose_detector.py`. The `phodog` modules import from the local directory, while `vidog/app.py` imports `det5.py` from `phodog/` as a fallback path. Ensure you run each app from its respective directory, or use the commands below.
+> **Note:** `det5.py` and `nose_detector.py` are **copied**, not imported across folders — each app imports its local copy. `vidog_pure_cosine_similarity/app.py` also prepends a non-existent `../app` path to `sys.path`, which is harmless. Always run an app from its own directory.
 
 ---
 
-## 🏃 How to Run Locally
+## How to Run Locally
 
 ### 1. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-*For CUDA GPU support, install PyTorch matching your CUDA version from [pytorch.org](https://pytorch.org/get-started/locally/).*
+*For CUDA GPU support, install PyTorch matching your CUDA version from [pytorch.org](https://pytorch.org/get-started/locally/). Install `fastapi uvicorn` separately if you want the REST API.*
 
-### 2. Launch the Application
+### 2. Launch an Application
 
-There are two app versions available:
+Both variants must be started from their own directory so local imports and gallery paths resolve:
 
-#### V2 (Pure Cosine) — Video Registration + Pure Cosine (Recommended)
+#### Pure Cosine — Separate Nose + Body Videos
 
 ```bash
 cd vidog_pure_cosine_similarity && streamlit run app.py --server.port 8502
 ```
 
-#### V2 (Train Model) — Video Registration + Fast Linear Boundary Classifier
+Register a dog by uploading a nose video and/or a full-body video — the engine extracts up to 45 sharp, diverse frames per stream, computes embeddings, and identifies with `PureCosineMatcher` (80% nose / 20% body). No classifier is fitted.
+
+#### REST API — same engine, HTTP interface
+
+```bash
+cd vidog_pure_cosine_similarity
+uvicorn api:app --host 127.0.0.1 --port 8000     # use 0.0.0.0 on a server
+curl http://localhost:8000/health                # {"status":"ok"}
+```
+
+- `POST /api/v1/register` — `multipart/form-data`: `case_id` (required) + `nose_video` and/or `body_video` (or a `videos` list with `nose`/`body` in the filenames).
+- `POST /api/v1/identify` — `multipart/form-data`: one query photo as `image`, `photo` or `file`. Returns `MATCH` / `LOW_CONFIDENCE` / `UNKNOWN` plus the top 5 candidates.
+- Env vars: `MAX_VIDEO_BYTES` (default 150 MB), `MAX_IMAGE_BYTES` (default 15 MB), `ALLOWED_ORIGINS` (comma-separated CORS list, defaults to localhost:3000/5000).
+- Full request/response contract and an Express integration example: [`docs/HANDOFF.md`](docs/HANDOFF.md).
+
+#### Train Model — Single Video + Fast Linear Boundary Classifier
 
 ```bash
 cd vidog_train_model && streamlit run app.py --server.port 8503
 ```
 
-This is the advanced app. Register a dog by uploading a short video clip — it auto-extracts sharp, diverse nose frames, computes dual-stream embeddings (85% nose + 15% face), and fits a few-shot logistic regression classifier.
-
-#### V1 — Photo Registration (Simpler)
-
-```bash
-cd phodog && streamlit run app.py --server.port 8501
-```
-
-This is the simpler app. Register a dog by uploading 1+ photos — it crops the nose and stores embeddings. Identification uses ensemble max-cosine similarity matching.
+Upload one video clip — it is auto-split into nose and body frames, embeddings are saved, and the few-shot logistic-regression head is refit over the whole gallery. Identification runs the 2-stage hybrid matcher (cosine gate, then 60% cosine + 40% classifier).
 
 ---
 
-## 🔄 Architecture & Dual-Stage Decision Pipeline
+## Architecture & Decision Pipeline
 
 ```
 ════════════════════════════════════════════════════════════════════════════════════
-                             REGISTRATION WORKFLOW (VIDEO - V2)
+                     REGISTRATION WORKFLOW (VIDEO)
 ════════════════════════════════════════════════════════════════════════════════════
- [ Dog Video (MP4/MOV) ]
+ [ Nose video + Body video ]  (pure-cosine / API)
+        or
+ [ Single dog video ]        (train-model: auto nose/body split)
          │
          ▼
- [ Frame Extractor ] ──▶ Adaptive sampling at 3-5 FPS
+ [ Frame Extractor ] ──▶ Sample at ~4 FPS
          │
          ▼
- [ YOLOv8 Nose Detector ] ──▶ Auto-crop bounding box (nose_detector.onnx)
+ [ Laplacian Sharpness Filter ] ──▶ Discard blurred / poorly exposed frames
+         │                          (nose ≥ 65, body ≥ 35)
+         ▼
+ [ Temporal Diversity Clusterer ] ──▶ Keep up to 45 distinct, sharp frames
          │
          ▼
- [ Laplacian Sharpness Filter ] ──▶ Discard motion-blurred or poorly exposed frames
-         │
-         ▼
- [ Temporal Diversity Clusterer ] ──▶ Select top K (8–10) distinct, sharp angles
+ [ YOLOv8 Nose Detector ] ──▶ Auto-crop nose bounding box (nose_detector.onnx)
          │
          ▼
  [ Feature Extraction Pipeline ]
-    ├── Primary:   LAB-CLAHE + DNNetV3 (Nose Crop)   ──▶ 1024-d nose vector (85%)
-    └── Secondary: Resize + DNNetV3 (Full Frame)     ──▶ 1024-d face vector (15%)
+    ├── Nose stream:  LAB-CLAHE crop      ──▶ 1024-d nose vector
+    ├── Face stream:  full-frame same frame ──▶ 1024-d face vector (85/15 inside nose stream)
+    └── Body stream:  full-frame body frames ──▶ 1024-d body vector (20% weight)
          │
          ▼
- [ Gallery Store + Background Classifier Fitting (<0.2s) ] ──▶ classifier.pkl
+ [ Gallery store ]
+    ├── <dog>/nose_vectors.npz   (nose_vectors + face_vectors)
+    ├── <dog>/body_vectors.npz
+    └── <dog>/meta.json
+         │
+         ▼
+ [ train-model only: refit FastLinearClassifier ] ──▶ data/gallery_v2/_model/
+                                                      classifier_weights.npz + class_map.json
 ```
 
 ```
 ════════════════════════════════════════════════════════════════════════════════════
-                           IDENTIFICATION WORKFLOW (PHOTO)
+                        IDENTIFICATION WORKFLOW (PHOTO)
 ════════════════════════════════════════════════════════════════════════════════════
- [ Query Photo (JPG/PNG) ] ──▶ Nose Crop + Dual Embedding (85% Nose + 15% Face)
+ [ Query Photo (JPG/PNG) ]
          │
          ▼
- [ Stage 1: Open-Set Cosine Gate ]
-    ├── If Max-Cosine < 0.64 ────────▶ "Unknown Dog / No Match Found" (Anti-Hallucination)
-    └── If Max-Cosine >= 0.64 ───────▶ Proceed to Stage 2
+ [ YOLOv8 nose detection ] ──▶ if YOLO confidence ≥ 0.40: nose + face embeddings
+         │                     else: body/whole-image embedding only
+         ▼
+ [ Per-dog best-frame cosine similarity ]
+    ├── Both streams present:  Score = 0.80 * Nose + 0.20 * Body
+    ├── Nose only:             Score = Nose          (inside nose: 0.85 nose + 0.15 face)
+    └── Body only:             Score = Body          (stricter acceptance: 0.82)
          │
          ▼
- [ Stage 2: Fast Linear Boundary Classifier ]
-    └── Evaluates subtle decision boundaries between registered lookalikes
+ [ Stage 1: Open-Set Cosine Gate ]  ──▶ Max score < 0.68 ⇒ "Unknown Dog" (both V2 matchers)
          │
          ▼
- [ Hybrid Score Calculation ]
-    Score = 0.60 * Cosine_Score + 0.40 * Classifier_Probability
-    └── If Score >= Threshold ──▶ "Match Found: Dog Name"
+ [ Stage 2: Fast Linear Boundary Classifier ]  (vidog_train_model only)
+    └── Hybrid = 0.60 * Cosine + 0.40 * Classifier_Probability
+         │
+         ▼
+ [ Verdict ]
+    ├── >= 0.78 (0.82 body-only)  ──▶ MATCH
+    └── 0.68 – threshold          ──▶ LOW_CONFIDENCE
 ```
 
 ---
 
-## 📊 Evaluation & Benchmarking
+## Evaluation & Training
 
-### V2 Video Benchmark
+There is no pytest/unittest suite and no configured linter; evaluation is done with the scripts under `vidog_pure_cosine_similarity/scripts/`. Use `--help` for the authoritative arguments — several defaults are stale local paths, so pass `--checkpoint` and `--detector` explicitly.
 
-Evaluates video-based registration against held-out unused frames from the same videos, plus open-set rejection on unregistered dogs:
+### Dataset evaluation (held-out probe per dog)
 
-```bash
-cd vidog && python scripts/eval_video_benchmark.py
-```
-
-This script evaluates:
-- **Pure 85/15 Cosine Similarity Rank-1 Accuracy** on held-out frames
-- **2-Stage Hybrid (Cosine + Linear Head) Rank-1 Accuracy**
-- **Open-Set Rejection:** Correct rejection rate for unknown dogs (Cosine < threshold)
-
-### V1 Synthetic Probe Benchmark
-
-Tests identification against augmented synthetic probes (zoomed in, zoomed out, reshaped):
+Run from the repository root so the variant's modules import correctly:
 
 ```bash
-cd phodog && python scripts/eval_augmented_benchmark.py --holdout 5 --threshold 0.64
+python vidog_pure_cosine_similarity/scripts/eval_dataset.py \
+  --dataset /path/to/dataset \
+  --checkpoint checkpoints/teacher_best.pth \
+  --detector checkpoints/nose_detector.onnx \
+  --test-mode leave-one-out --max-dogs 20
 ```
 
-This script evaluates:
-- **Rank-1 Identification Accuracy:** Percentage of queries where the top prediction is the exact enrolled dog.
-- **Rank-3 Accuracy:** Percentage of queries where the true dog is within the top-3 predictions.
-- **Augmentation Breakdown:** Performance across `zoomed_in`, `zoomed_out`, and `reshaped` probes.
-- **Open-Set False Acceptance Rejection:** Correct rejection rate for holdout dogs not in the gallery.
+The dataset must be `dog_id/img.jpg` folders. `--test-mode single` holds out one image per dog (`--test-idx last|first|random|<int>`), `leave-one-out` round-robins every image. Reports **Rank-1**, **Rank-5**, **mAP**, **EER**, and genuine/impostor similarity statistics; `--match-strategy avg` switches from ensemble max-cosine to mean-cosine.
+
+### Gallery evaluation (legacy `.npy` galleries only)
+
+```bash
+cd vidog_pure_cosine_similarity
+python scripts/eval_gallery.py --gallery data/gallery \
+  --reembed ../checkpoints/teacher_best.pth
+```
+
+Walks `data/gallery/<dog>/<idx>.npy`, treats every embedding as a query against the rest of the gallery, and reports Rank-1/Rank-5/mAP/EER. This script reads per-frame `.npy` files (the V1-style layout), not the `.npz` bundles written by the apps, so V2 `gallery_v2` enrollments are not covered by it — use `eval_dataset.py` for V2-era models. `--reembed` recomputes embeddings from the stored thumbnails with a given checkpoint.
+
+### Backbone fine-tuning
+
+```bash
+python vidog_pure_cosine_similarity/scripts/train_backbone.py \
+  --dataset /path/to/dataset --epochs 15 --batch-size 16 --seed 42 \
+  --output-dir checkpoints \
+  --cache-crops /path/to/crop_cache
+```
+
+The trainer crops noses with the shared `checkpoints/nose_detector.onnx` (falling back to whole images if it is missing), pre-crops to `--cache-crops`, fine-tunes `DNNetV3` with MagFace loss, validates Rank-1 after each epoch, and writes `dnnet_v3_best.pth` and `teacher_best.pth` into `--output-dir`. Use `--freeze-backbone` for head-only training.
 
 ---
 
-## 📖 Training Guides
+## Training Guides
 
 Complete step-by-step guides for training models in free Kaggle / Colab GPU environments:
 
@@ -251,80 +330,88 @@ Complete step-by-step guides for training models in free Kaggle / Colab GPU envi
 
 ---
 
-## 🤖 Model Deployment (Edge AI / Mobile)
+## Model Deployment
 
-A teacher-student distillation framework is implemented in [`vidog/det5.py`](vidog/det5.py) and [`vidog/scripts/batch_reenroll_student.py`](vidog/scripts/batch_reenroll_student.py):
-- **Teacher Model:** `DNNetV3` — TinyViT-21M backbone, 1024-d L2-normalized embeddings. Cloud/desktop.
-- **Student Model:** `StudentDNNet` — MobileNetV3-Small backbone, 512-d L2-normalized embeddings (~8ms CPU). On-device mobile inference.
+Teacher-student distillation classes are implemented in `det5.py` (present in both variants):
+- **Teacher Model:** `DNNetV3` — TinyViT-21M backbone, 1024-d L2-normalized embeddings. Cloud/desktop; this is what the apps and the trainer use.
+- **Student Model:** `StudentDNNet` — MobileNetV3-Small backbone, 512-d L2-normalized embeddings (~8 ms CPU). On-device mobile inference.
 - **Distillation Loss:** `DistillationLoss` combines Embedding MSE + KL-divergence on softened logits + Hard-label CE.
+
+There is no batch student re-enrollment script in the repository; the matchers simply skip `*_student.npy` files when scanning a gallery, so student vectors never contaminate teacher matching.
 
 ---
 
-## ⚙️ Key Model Components
+## Key Model Components
 
 | Component | File | Description |
 |---|---|---|
-| **DNNetV3** | `vidog/det5.py`, `phodog/det5.py` | Teacher model: TinyViT-21M backbone + 1024-d embedding head with BN→SiLU→Dropout |
-| **MagFaceLoss** | `vidog/det5.py`, `phodog/det5.py` | Quality-aware margin loss with adaptive margins based on feature norm $\|f\|$ |
-| **CLAHEPipeline** | `vidog/det5.py`, `phodog/det5.py` | LAB color space CLAHE preprocessing with Laplacian sharpness scoring |
-| **StudentDNNet** | `vidog/det5.py`, `phodog/det5.py` | Mobile student: MobileNetV3-Small, 512-d embeddings + 1024-d projection for KD |
-| **NoseDetector** | `vidog/nose_detector.py`, `phodog/nose_detector.py` | YOLOv8 ONNX detector with center-crop fallback |
-| **VideoRegistrationEngine** | `vidog/video_engine.py` | Video frame sampling, blur filtering, diversity selection |
-| **FastLinearClassifier** | `vidog/classifier_head.py` | Few-shot Logistic Regression classifier head |
-| **HybridBiometricMatcher** | `vidog/matcher.py` | 2-Stage matcher: Open-Set Cosine Gate + Linear Boundary Classifier |
+| **DNNetV3** | `*/det5.py` | Teacher model: TinyViT-21M backbone + 1024-d embedding head with BN→SiLU→Dropout |
+| **MagFaceLoss** | `*/det5.py` | Quality-aware margin loss with adaptive margins based on feature norm ‖f‖ |
+| **CLAHEPipeline** | `*/det5.py` | LAB color space CLAHE preprocessing with Laplacian sharpness scoring |
+| **StudentDNNet / DistillationLoss** | `*/det5.py` | Mobile student (MobileNetV3-Small, 512-d) + KD losses (not wired into the apps) |
+| **train_one_epoch / build_teacher / build_student** | `*/det5.py` | Training helpers used by `scripts/train_backbone.py` |
+| **NoseDetector** | `*/nose_detector.py` | YOLOv8 ONNX detector (conf 0.60) with center-crop fallback |
+| **VideoRegistrationEngine** | `vidog_*/video_engine.py` | Frame sampling, blur filtering, diversity selection; `process_video_auto()` only in `vidog_train_model/` |
+| **PureCosineMatcher** | `vidog_pure_cosine_similarity/matcher.py` | 80/20 nose-body composite score, open-set gate, no classifier |
+| **HybridBiometricMatcher** | `vidog_train_model/matcher.py` | 2-Stage matcher: cosine gate + linear-head fusion (60/40) |
+| **FastLinearClassifier** | `vidog_train_model/classifier_head.py` | Few-shot LogisticRegression head persisted as `classifier_weights.npz` + `class_map.json` |
+| **FastAPI service** | `vidog_pure_cosine_similarity/api.py` | `/health`, `/api/v1/register`, `/api/v1/identify` over the pure-cosine engine |
 
 ---
 
-## 📁 Gallery Storage Layout
-
-### V1 (`phodog/` — Photo-based)
+## Gallery Storage
 
 ```text
-data/
-└── gallery/
-    └── <dog_name>/
-        ├── 0001.npy      # 1024-d nose embedding (float32, L2-normalized)
-        ├── 0001.jpg      # Nose crop thumbnail
-        ├── face_0001.npy # 1024-d face embedding (optional)
-        ├── 0002.npy
-        ├── ...
-        └── meta.json     # {breed, age, color, registered_at, ...}
+data/gallery_v2/                      (git-ignored, created at runtime)
+├── <dog_name_or_case_id>/
+│   ├── nose_vectors.npz     # nose_vectors (N,1024) + face_vectors (N,1024)
+│   ├── body_vectors.npz     # body_vectors (M,1024)
+│   └── meta.json            # case_id/dog_name, breed, gender, age, color,
+│                            # timestamps, nose/body_frames_enrolled, ...
+└── _model/                  # created by the hybrid app only
+    ├── classifier_weights.npz   # LogisticRegression coef/intercept (no pickle)
+    └── class_map.json           # class index ↔ dog name
 ```
 
-### V2 (`vidog/` — Video-based)
-
-```text
-data/
-└── gallery_v2/
-    └── <dog_name>/
-        ├── 0001.npy      # 1024-d nose embedding
-        ├── face_0001.npy # 1024-d face embedding (15% weight)
-        ├── 0001.jpg      # Cropped nose thumbnail
-        ├── original_0001.jpg
-        ├── 0001.json     # Frame metadata: bbox, sharpness, detector_confidence
-        ├── meta.json     # Dog master metadata
-        └── ...
-    └── _model/
-        ├── classifier.pkl        # Fitted LogisticRegression (few-shot head)
-        └── class_map.json        # Class index ↔ dog name mapping
-```
+Legacy per-frame `*.npy` / `face_*.npy` embeddings are still read by both matchers; new enrollments write the `.npz` bundles atomically. The API leaves no raw video on disk — only vectors and metadata.
 
 ---
 
-## 🎯 Parameters & Thresholds
+## Parameters & Thresholds
 
 | Parameter | Value | Where |
 |---|---|---|
-| Nose weight (dual-stream) | 0.85 | `vidog/matcher.py`, `phodog/app.py` |
-| Face weight (dual-stream) | 0.15 | `vidog/matcher.py`, `phodog/app.py` |
-| Open-Set Cosine Gate threshold | 0.64 | `vidog/matcher.py`, `phodog/app.py` |
-| Match acceptance threshold | 0.78 | `vidog/matcher.py` |
-| Hybrid score weights | 60% Cosine + 40% Classifier | `vidog/matcher.py` |
-| Match threshold (V1) | 0.82 | `phodog/app.py` |
-| Min sharpness (registration, V2) | 70.0 | `vidog/app.py` |
-| Min sharpness (identification, V1) | 60.0 | `phodog/app.py` |
-| Nose detector confidence threshold | 0.60 | `vidog/nose_detector.py` |
-| Target embedding dimension | 1024 (teacher) / 512 (student) | `vidog/det5.py` |
-| Image input size | 224×224 | `vidog/det5.py` |
+| Nose weight (nose↔body) | 0.80 | `vidog_pure_cosine_similarity/matcher.py`, `vidog_train_model/matcher.py` |
+| Body weight | 0.20 (rule `NOSE_80_BODY_20`) | both matchers |
+| Nose↔face blend inside nose stream | 0.85 / 0.15 | both matchers, when face vectors exist |
+| Open-set cosine gate | 0.68 | both matchers (`open_set_threshold`) |
+| Match acceptance | 0.78 | both matchers (`match_acceptance_threshold`) |
+| Body-only acceptance | 0.82 (stricter) | both matchers (`body_acceptance_threshold`) |
+| Hybrid fusion (train-model only) | 60% cosine + 40% classifier | `vidog_train_model/matcher.py` |
+| Video sampling rate | 4.0 FPS | `video_engine.py`, `api.py`, both apps |
+| Nose frame min sharpness | 75.0 default; 65.0 in the apps/API | `video_engine.py` init vs app/API call |
+| Body frame min sharpness | 40.0 default; 35.0 in the apps/API | `video_engine.py` init vs app/API call |
+| Target enrolled frames per stream | 45 | `video_engine.py` (`target_k_frames`) |
+| "Re-upload recommended" flag | 10 frames enrolled | `api.py` metadata |
+| Nose detector confidence threshold | 0.60 | `nose_detector.py` |
+| Nose detection trust for identification | confidence ≥ 0.40 | both apps + `api.py` |
+| Target embedding dimension | 1024 (teacher) / 512 (student) | `det5.py` |
+| Image input size | 224×224 | `det5.py` |
+| API upload limits | 150 MB video / 15 MB image | `api.py` |
 
-bye byee
+---
+
+## Contributing
+
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first, then open an issue describing the
+change before sending a pull request. Run the same checks as CI locally:
+
+```bash
+python -m compileall -q vidog_pure_cosine_similarity vidog_train_model
+```
+
+## License
+
+Released under the [MIT License](LICENSE) © 2026 Vibodh. You may use, modify and redistribute this software,
+including commercially, provided the copyright notice and permission notice are retained. The model weights in
+`checkpoints/` are distributed under the same terms; datasets used for training are not included.
