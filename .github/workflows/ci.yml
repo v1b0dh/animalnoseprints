@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile & verify artefacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Byte-compile all Python sources
+        run: python -m compileall -q vidog_pure_cosine_similarity vidog_train_model
+
+      - name: Verify tracked model artefacts are present
+        run: |
+          set -euo pipefail
+          for f in \
+            checkpoints/teacher_best.pth \
+            checkpoints/nose_detector.onnx
+          do
+            test -s "$f" || { echo "::error::missing or empty $f"; exit 1; }
+          done
+          echo "All model artefacts present."
