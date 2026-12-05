@@ -5,7 +5,7 @@
 [![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.35%2B-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-REST%20service-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-optional-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai/)
+[![OpenCV DNN](https://img.shields.io/badge/OpenCV-DNN-5C3EE8?logo=opencv&logoColor=white)](https://opencv.org/)
 [![GitHub stars](https://img.shields.io/github/stars/v1b0dh/animalnoseprints?logo=github)](https://github.com/v1b0dh/animalnoseprints/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/v1b0dh/animalnoseprints)](https://github.com/v1b0dh/animalnoseprints/commits/main)
 
@@ -32,6 +32,7 @@ Nose images are embedded into a high-dimensional vector space by combining an **
 - [Gallery storage](#gallery-storage)
 - [Parameters & thresholds](#parameters--thresholds)
 - [Contributing](#contributing)
+- [Privacy & ethical use](#privacy--ethical-use)
 - [License](#license)
 
 ---
@@ -70,15 +71,18 @@ python -m pip install -r requirements.txt
 
 | Category | Package | Version |
 |---|---|---|
-| Core ML | `torch` | >=2.1.0 |
-| Core ML | `torchvision` | >=0.16.0 |
-| Core ML | `timm` | >=0.9.12 |
-| Image Processing | `Pillow` | >=10.0.0 |
-| Image/Video | `opencv-python` | >=4.8.0 |
-| Numerical | `numpy` | >=1.24.0 |
-| Data | `pandas` | >=2.0.0 |
-| Web App | `streamlit` | >=1.35.0 |
-| ML (few-shot classifier) | `scikit-learn` | >=1.3.0 |
+| Core ML | `torch` | >=2.1,<3 |
+| Core ML | `torchvision` | >=0.16,<1 |
+| Core ML | `timm` | >=0.9,<2 |
+| Image Processing | `Pillow` | >=10,<13 |
+| Image/Video | `opencv-python` | >=4.8,<5 |
+| Numerical | `numpy` | >=1.24,<3 |
+| Data | `pandas` | >=2,<4 |
+| Web App | `streamlit` | >=1.35,<2 |
+| ML (few-shot classifier) | `scikit-learn` | >=1.3,<2 |
+
+Upper bounds guard against a new major release changing behaviour silently. Nose detection runs through
+OpenCV DNN (`cv2.dnn`), so no separate ONNX runtime is required.
 
 ### GPU Support (Optional)
 
@@ -90,15 +94,20 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 
 ### Additional Requirements
 
-- **ONNX Runtime** (optional, for faster ONNX inference):
+- **Model weights:** `checkpoints/nose_detector.onnx` (~12 MB) is tracked in git. The 1024-d backbones
+  (`teacher_best.pth`, `dnnet_v3_best.pth`, 86 MB each) and the raw `best.onnx` export are published on the
+  [`weights-v2` release](https://github.com/v1b0dh/animalnoseprints/releases/tag/weights-v2) to keep clones
+  small. Fetch and verify them once per clone:
   ```bash
-  pip install onnxruntime
+  python scripts/fetch_weights.py        # downloads + verifies SHA-256, adds a .part file until complete
   ```
-- **FastAPI + Uvicorn** (only needed for the HTTP service in `vidog_pure_cosine_similarity/api.py`; kept out of `requirements.txt`):
+  Every app hard-locks to the teacher weights and refuses to start without them. Which file does what (and
+  why `best.onnx` is not interchangeable with `nose_detector.onnx`) is documented in
+  [`checkpoints/README.md`](checkpoints/README.md).
+- **FastAPI + Uvicorn** (only needed for the HTTP service in `vidog_pure_cosine_similarity/api.py`):
   ```bash
-  pip install -r requirements-api.txt
+  pip install -r requirements-api.txt     # installs requirements.txt too
   ```
-- **Checkpoints** (tracked in git, in the shared [`checkpoints/`](checkpoints) directory): every app hard-locks to fine-tuned teacher weights — `teacher_best.pth` (or `dnnet_v3_best.pth`) for 1024-d embeddings — plus `nose_detector.onnx` for detection. If the teacher checkpoint is missing the app refuses to start.
 
 ---
 
@@ -131,11 +140,13 @@ animalnoseprints/
 │   ├── README.md
 │   └── data/gallery_v2/                        # Gallery + _model/ classifier weights (git-ignored, runtime)
 │
-├── checkpoints/                                # Shared model weights (tracked; one copy for both variants)
-│   ├── teacher_best.pth                        # 1024-d MagFace backbone (preferred by both apps + API)
-│   ├── dnnet_v3_best.pth                       # Training-script checkpoint (fallback)
-│   ├── nose_detector.onnx                      # YOLOv8 nose detector
-│   └── best.onnx
+├── checkpoints/                                # Shared weights: detector tracked, backbones released
+│   ├── nose_detector.onnx                      # YOLOv8 nose detector (tracked, ~12 MB)
+│   ├── SHA256SUMS                              # Checksums for every weight (CI + fetch script verify)
+│   ├── README.md                               # Provenance, production defaults, fetch instructions
+│   ├── teacher_best.pth                        # downloaded — 1024-d backbone, production default
+│   ├── dnnet_v3_best.pth                       # downloaded — fallback backbone
+│   └── best.onnx                               # downloaded — raw YOLO export (no code loads it)
 │
 ├── docs/
 │   ├── HANDOFF.md                              # REST API handoff guide (register/identify + Express example)
@@ -144,6 +155,12 @@ animalnoseprints/
 │   ├── NOSE_DETECTOR_TRAINING_GUIDE.md         # YOLOv8 nose detector training guide
 │   └── BIOMETRIC_BACKBONE_TRAINING_GUIDE.md    # TinyViT + MagFace fine-tuning guide
 │
+├── scripts/
+│   ├── fetch_weights.py                        # Download + SHA-256 verify the released checkpoints
+│   └── check_detector.py                       # ONNX detector contract check (loads like the apps do)
+│
+├── tests/                                      # pytest: matcher rules, manifest, paths, YOLO decoding
+│
 ├── .github/copilot-instructions.md             # Repository conventions
 ├── CONTRIBUTING.md
 ├── LICENSE                                     # MIT
@@ -151,6 +168,7 @@ animalnoseprints/
 ├── .gitignore
 ├── requirements.txt
 ├── requirements-api.txt
+├── requirements-dev.txt
 └── README.md
 ```
 
@@ -165,6 +183,7 @@ animalnoseprints/
 ```bash
 python -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
+python scripts/fetch_weights.py            # 1024-d backbone (~86 MB, SHA-256 verified)
 ```
 
 *For CUDA GPU support, install PyTorch matching your CUDA version from [pytorch.org](https://pytorch.org/get-started/locally/). Install `fastapi uvicorn` separately if you want the REST API.*
@@ -275,7 +294,18 @@ Upload one video clip — it is auto-split into nose and body frames, embeddings
 
 ## Evaluation & Training
 
-There is no pytest/unittest suite and no configured linter; evaluation is done with the scripts under `vidog_pure_cosine_similarity/scripts/`. Use `--help` for the authoritative arguments — several defaults are stale local paths, so pass `--checkpoint` and `--detector` explicitly.
+Unit tests cover the matcher decision rules, checkpoint integrity, path resolution and YOLO output
+decoding:
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+python scripts/check_detector.py             # shipped ONNX loads and matches the app contract
+```
+
+Retrieval quality is evaluated with the scripts under `vidog_pure_cosine_similarity/scripts/`. Use `--help`
+for the authoritative arguments — several defaults are stale local paths, so pass `--checkpoint` and
+`--detector` explicitly.
 
 ### Dataset evaluation (held-out probe per dog)
 
@@ -401,17 +431,43 @@ Legacy per-frame `*.npy` / `face_*.npy` embeddings are still read by both matche
 
 ---
 
+## Privacy & Ethical Use
+
+This is an **animal** biometric system. Nothing here is designed for, or should be applied to, human
+identification.
+
+- **What is stored.** Enrollment writes per-animal embedding vectors (`nose_vectors.npz`,
+  `body_vectors.npz`) and a small `meta.json` (name/case id, breed, gender, age, colour, timestamps) under
+  `data/gallery_v2/<id>/`. The API does not keep uploaded videos; frames are processed in a temporary
+  directory that is removed after enrollment. No telemetry or network calls leave the machine.
+- **Deleting a record.** Remove `data/gallery_v2/<id>/` (and refit the classifier head in the hybrid app).
+  Every modality for that animal is gone — there is no separate index to purge.
+- **Consent and law.** Only enroll animals you have the owner's permission to photograph, and follow the
+  rules that apply where you are (GDPR/DPDP-style rules cover animal-derived records held alongside owner
+  details). Do not publish a gallery built from other people's pets.
+- **Scores are not identities.** `LOW_CONFIDENCE` (0.68–0.78) means "possible, needs review", and 0.78 is a
+  tuned operating point, not a guarantee. Performance depends on image quality, coat pattern and breed; expect
+  degradation on dark, uniformly coloured, or shaggy animals. Do not use a single score for enforcement,
+  insurance, or lost-pet recovery without human review.
+- **Operating it safely.** Gallery data is unencrypted plain files — use full-disk/volume encryption and
+  filesystem permissions. CORS defaults to localhost; put authentication in front before exposing the API
+  beyond your machine, and keep upload limits (`MAX_VIDEO_BYTES`, `MAX_IMAGE_BYTES`) in place.
+
+---
+
 ## Contributing
 
 Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first, then open an issue describing the
 change before sending a pull request. Run the same checks as CI locally:
 
 ```bash
-python -m compileall -q vidog_pure_cosine_similarity vidog_train_model
+python -m compileall -q vidog_pure_cosine_similarity vidog_train_model scripts tests
+pytest -q
 ```
 
 ## License
 
 Released under the [MIT License](LICENSE) © 2026 Vibodh. You may use, modify and redistribute this software,
-including commercially, provided the copyright notice and permission notice are retained. The model weights in
-`checkpoints/` are distributed under the same terms; datasets used for training are not included.
+including commercially, provided the copyright notice and permission notice are retained. The model weights
+distributed with this repository (the tracked detector and the `weights-v2` release assets) are covered by the
+same terms; datasets used for training are not included.
