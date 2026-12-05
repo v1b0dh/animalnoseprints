@@ -15,7 +15,7 @@ On the server where your app runs:
 ### A. Navigate into the folder & install dependencies
 ```bash
 cd vidog_pure_cosine_similarity
-pip install fastapi uvicorn torch torchvision opencv-python pillow numpy timm onnxruntime
+pip install fastapi uvicorn torch torchvision opencv-python pillow numpy timm
 ```
 
 ### B. Start the service
