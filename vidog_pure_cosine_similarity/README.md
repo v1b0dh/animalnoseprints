@@ -1,43 +1,48 @@
-# vidog - DogID V2 (Video + Hybrid Classifier)
+# DogID V2 — Pure Cosine (+ REST API)
 
-Two-stage hybrid biometric matcher.
-Upload a video clip -> VideoRegistrationEngine samples sharp, diverse
-nose frames -> embeds -> trains a per-gallery logistic-regression head ->
-identification combines an Open-Set Cosine Gate with a Fast Linear Boundary
-Classifier.
+Video enrollment with no classifier: extract sharp, diverse frames from a nose video and/or a full-body
+video, embed them with `DNNetV3`, and identify with `PureCosineMatcher` (80% nose / 20% body, open-set
+cosine gate). See the [root README](../README.md) for the full architecture, thresholds and training guide.
 
 ## Run
 
-    cd vidog
-    pip install -r ../requirements.txt
-    streamlit run app.py
+```bash
+cd vidog_pure_cosine_similarity
+pip install -r ../requirements.txt
+streamlit run app.py --server.port 8502
+```
+
+## REST API
+
+Requires the optional extras from `requirements-api.txt` (not in `requirements.txt`):
+
+```bash
+pip install -r ../requirements-api.txt
+uvicorn api:app --host 0.0.0.0 --port 8000
+curl http://localhost:8000/health
+```
+
+`POST /api/v1/register` (`case_id` + `nose_video`/`body_video`) and `POST /api/v1/identify` (one photo).
+Full contracts: [`../docs/HANDOFF.md`](../docs/HANDOFF.md).
 
 ## Layout
 
-    vidog/
-    |- app.py                  Streamlit UI (Video Registration / Identify / Gallery)
-    |- det5.py                 DNNetV3 teacher (shared with phodog)
-    |- nose_detector.py        YOLOv8 ONNX detector (shared with phodog)
-    |- video_engine.py         Frame sampling + Laplacian sharpness + greedy diversity
-    |- matcher.py              2-Stage Hybrid (cosine gate + linear head fusion)
-    |- classifier_head.py      Few-shot sklearn LogisticRegression head
-    |- checkpoints/nose_detector.onnx
-    |- data/gallery_v2/        folder gallery + classifier.pkl + class_map.json
-    |- dataset/
-    |  |- dog_samples_original/   69 reference photos
-    |  |- nose_samples_augmented/ 123 synthetic probes
-    |  \- video_samples/          7 sample registration videos
-    |- docs/                   training guides
-    \- scripts/
-       |- batch_reenroll_student.py     generates 512-d student embeddings
-       \- eval_augmented_benchmark.py   Rank-1/3 + open-set FAR
+```text
+vidog_pure_cosine_similarity/
+├── app.py                  Streamlit UI (nose + body video registration, identification)
+├── api.py                  FastAPI service (/health, /api/v1/register, /api/v1/identify)
+├── matcher.py              PureCosineMatcher (80/20 nose-body, no classifier)
+├── video_engine.py         Frame sampling + Laplacian blur filter + diversity selection
+├── classifier_head.py      Copy of the logistic head; not used by this variant
+├── det5.py                 DNNetV3, MagFaceLoss, CLAHEPipeline, StudentDNNet, DistillationLoss
+├── nose_detector.py        YOLOv8 ONNX detector (center-crop fallback)
+├── data/gallery_v2/        Gallery (git-ignored, created at runtime)
+└── scripts/
+    ├── train_backbone.py   MagFace fine-tuning of DNNetV3 -> ../checkpoints/*.pth
+    ├── eval_dataset.py     Held-out probe evaluation on a dog_id/img.jpg dataset
+    └── eval_gallery.py     Leave-one-out evaluation of a legacy .npy gallery
+```
 
-## Optional: benchmark
-
-    cd vidog
-    python scripts/eval_augmented_benchmark.py --holdout 5 --threshold 0.64
-
-## Optional: distill student embeddings
-
-    cd vidog
-    python scripts/batch_reenroll_student.py --dry-run
+Model weights are shared with the other variant from [`../checkpoints/`](../checkpoints/). Script defaults expect
+a `bigdataset3000` dataset, so pass `--dataset` (and `--checkpoint`/`--detector` if you train elsewhere) explicitly. `eval_gallery.py` reads per-frame `.npy`
+galleries only, so it does not evaluate the `.npz` files this app writes — use `eval_dataset.py` instead.
