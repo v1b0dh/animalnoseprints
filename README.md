@@ -27,6 +27,7 @@ Nose images are embedded into a high-dimensional vector space by combining an **
 - [Architecture & decision pipeline](#architecture--decision-pipeline)
 - [Evaluation & training](#evaluation--training)
 - [Training guides](#training-guides)
+- [Model card & measured results](#model-card--measured-results)
 - [Model deployment](#model-deployment)
 - [Key model components](#key-model-components)
 - [Gallery storage](#gallery-storage)
@@ -163,6 +164,7 @@ animalnoseprints/
 │
 ├── .github/copilot-instructions.md             # Repository conventions
 ├── CONTRIBUTING.md
+├── MODEL_CARD.md                               # Provenance, measured results, limitations
 ├── LICENSE                                     # MIT
 ├── .editorconfig
 ├── .gitignore
@@ -344,6 +346,20 @@ The trainer crops noses with the shared `checkpoints/nose_detector.onnx` (fallin
 
 ---
 
+## Model Card & Measured Results
+
+[`MODEL_CARD.md`](MODEL_CARD.md) documents training-data provenance, intended use, out-of-scope uses, limitations and the SHA-256 of every weight. Its numbers are produced by `eval_dataset.py` on the local `annotateddataset3k` corpus (170 identities, 2,885 images), not asserted:
+
+| Protocol | Queries | Rank-1 | Rank-5 | mAP | EER |
+|---|---:|---:|---:|---:|---:|
+| Hold-out, max-cosine (shipped matching) | 170 | 69.41% | 82.35% | 75.69% | 13.66% |
+| Hold-out, avg-cosine | 170 | 68.24% | 81.76% | 75.13% | 13.66% |
+| Leave-one-out, max-cosine | 2,885 | 83.60% | 95.49% | 88.85% | 12.86% |
+
+These are **in-domain** numbers: the evaluator holds out images, not identities, so they measure retrieval on dogs seen during fine-tuning rather than generalisation. The card also records the measured TAR/FAR at the shipped 0.68 / 0.78 / 0.82 gates and why they are conservative. Reproduce them with the exact commands in [MODEL_CARD.md](MODEL_CARD.md#commands); the earlier "80.43% Val Rank-1" figure in `docs/TRAIN_MODEL_WORKFLOW.md` was a training-time validation number with no stored split or command and has been replaced.
+
+---
+
 ## Training Guides
 
 Complete step-by-step guides for training models in free Kaggle / Colab GPU environments:
@@ -356,7 +372,7 @@ Complete step-by-step guides for training models in free Kaggle / Colab GPU envi
 2. **[Biometric Backbone MagFace Fine-Tuning Guide](docs/BIOMETRIC_BACKBONE_TRAINING_GUIDE.md):**
    - Dataset formatting (`dog_id/img.jpg`).
    - One-click script to train `TinyViT-21M` with `MagFaceLoss` for metric separation.
-   - Pushing Rank-1 accuracy from generic ImageNet baseline to **>99.0%**.
+   - Targeting high Rank-1 on a from-scratch run; measured results for the shipped weights are in [MODEL_CARD.md](MODEL_CARD.md), not in this guide.
 
 ---
 

@@ -59,7 +59,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Role** | **Feature Extractor** (Pixels $\rightarrow$ 1024-d vector) | **Decision Boundary Head** (1024-d vector $\rightarrow$ Dog Probabilities) |
 | **Architecture** | `TinyViT-21M` (576-d) + MagFace bottleneck head (1024-d) | `sklearn.linear_model.LogisticRegression` (`lbfgs`, `C=1.0`, `class_weight="balanced"`) |
-| **Training Mode** | **Pre-trained offline** on 170 dog nose identities (`annotateddataset3k`, 80.43% Val Rank-1). **Frozen** during app usage. | **Trained live in < 1 second** whenever a new dog is registered (requires $\ge 2$ dogs with nose vectors). |
+| **Training Mode** | **Pre-trained offline** on 170 dog nose identities (`annotateddataset3k`; measured held-out Rank-1 69.41%, leave-one-out 83.60% — see [MODEL_CARD.md](../MODEL_CARD.md)). **Frozen** during app usage. | **Trained live in < 1 second** whenever a new dog is registered (requires $\ge 2$ dogs with nose vectors). |
 | **What It Learns** | General canine snout dermal ridges, pores, and facial geometry. | Hyperplanes separating *your specific registered gallery dogs* from each other. |
 | **Persistence** | `checkpoints/teacher_best.pth` (loaded with `weights_only=True`) | `data/gallery_v2/_model/classifier_weights.npz` (`coef`, `intercept`) + `class_map.json` (no `pickle`). |
 
