@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Compile & verify artefacts
+    name: Compile, test & verify artefacts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,15 +21,21 @@ jobs:
           python-version: "3.11"
 
       - name: Byte-compile all Python sources
-        run: python -m compileall -q vidog_pure_cosine_similarity vidog_train_model
+        run: python -m compileall -q vidog_pure_cosine_similarity vidog_train_model scripts tests
 
-      - name: Verify tracked model artefacts are present
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-dev.txt
+
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      - name: Verify tracked artefacts and weight manifest
         run: |
           set -euo pipefail
-          for f in \
-            checkpoints/teacher_best.pth \
-            checkpoints/nose_detector.onnx
-          do
-            test -s "$f" || { echo "::error::missing or empty $f"; exit 1; }
-          done
-          echo "All model artefacts present."
+          test -s checkpoints/nose_detector.onnx || { echo "::error::missing checkpoints/nose_detector.onnx"; exit 1; }
+          test -s checkpoints/SHA256SUMS || { echo "::error::missing checkpoints/SHA256SUMS"; exit 1; }
+          if git ls-files 'checkpoints/*.pth' 'checkpoints/best.onnx' | grep -q .; then
+            echo "::error::large weights must live on the weights-v2 release, not in git"
+            exit 1
+          fi
+          echo "Tracked detector and manifest present; no oversized weights in git."
