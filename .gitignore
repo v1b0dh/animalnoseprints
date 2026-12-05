@@ -4,9 +4,20 @@ __pycache__/
 *.pyo
 *.pyd
 .Python
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Tooling metadata
+.freebuff/
 
 # OS
 .DS_Store
@@ -16,12 +27,12 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Heavy / generated artefacts
+# Heavy / generated artefacts (checkpoints in ./checkpoints are tracked)
 *.onnx.bak
-checkpoints/*.pth
 data/gallery/
 data/gallery_v2/
 data/_logs/
+data/crop_cache/
 
 # Video files with spaces in names (legacy and new)
 vidog/dataset/video_samples/dogo/VID_20260810_*.mp4
