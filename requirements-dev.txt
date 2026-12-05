@@ -6,5 +6,5 @@ pytest>=8,<9
 # The matcher and detector tests import the variant modules, which need these
 # two (headless OpenCV keeps CI free of GUI libraries). Torch is not required.
 numpy>=1.24,<3
-Pillow>=10,<13
+Pillow>=13.0.0,<14
 opencv-python-headless>=4.8,<5
