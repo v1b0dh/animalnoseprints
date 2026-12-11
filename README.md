@@ -1,4 +1,4 @@
-# DogID — Canine Nose-Print Biometrics
+# DogID — Canine Nose-Print Biometrics#####
 
 [![CI](https://github.com/v1b0dh/animalnoseprints/actions/workflows/ci.yml/badge.svg)](https://github.com/v1b0dh/animalnoseprints/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
