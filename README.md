@@ -404,7 +404,7 @@ There is no batch student re-enrollment script in the repository; the matchers s
 | **FastAPI service** | `vidog_pure_cosine_similarity/api.py` | `/health`, `/api/v1/register`, `/api/v1/identify` over the pure-cosine engine |
 
 ---
-
+#.
 ## Gallery Storage
 
 ```text
