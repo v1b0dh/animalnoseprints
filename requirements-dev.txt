@@ -1,7 +1,7 @@
 # Development and CI only — never needed to run an app.
 #   pip install -r requirements-dev.txt
 #   pytest -q
-pytest>=8,<9
+pytest>=9.2.0,<10
 
 # The matcher and detector tests import the variant modules, which need these
 # two (headless OpenCV keeps CI free of GUI libraries). Torch is not required.
